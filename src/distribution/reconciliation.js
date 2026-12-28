@@ -21,7 +21,7 @@ export function reconciliationPath({ from, to } = {}) {
   return "/distribution/reconciliation" + (text ? "?" + text : "");
 }
 
-export const agrees = (difference) => Math.round(Number(difference || 0) * 100) === 0;
+export const agrees = (difference) => Number(difference || 0) === 0;
 
 /** The three comparisons, each with the two totals it compares. */
 export function comparisons(data) {
