@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { BadgeCheck, Banknote, FileText, Link2, Plus, UserPlus } from "lucide-react";
 import { request } from "./api";
 import {
@@ -37,6 +37,9 @@ import {
   statementActions,
 } from "./distribution/commissionControls";
 import OnboardingDocuments from "./distribution/OnboardingDocuments";
+import Expiries from "./distribution/Expiries";
+import Reinstatement from "./distribution/Reinstatement";
+import { appointmentStatus } from "./distribution/expiryRules";
 
 // SH06 distribution and commissions: appointments, commission rules, policy assignments, the commission ledger
 // (accrued from premium events, clawed back on cancellation) and commission statements.
@@ -52,6 +55,7 @@ const blankAssignment = () => ({ policyRef: "", intermediaryRef: "", effectiveFr
 
 export default function Distribution({ session, notify, profile }) {
   const [tab, setTab] = useState("intermediaries");
+  const [opened, setOpened] = useState(null); // the intermediary to open, chosen on the Expiries tab
   const intermediaries = useResource(session, "/distribution/intermediaries", []);
   const statements = useResource(session, "/distribution/statements", []);
   const list = intermediaries.data || [];
@@ -90,11 +94,13 @@ export default function Distribution({ session, notify, profile }) {
         onChange={(next) => {
           // Commission accrues from premium events outside this page, so balances are re-read on every tab change.
           setTab(next);
+          setOpened(null);
           intermediaries.reload();
           statements.reload();
         }}
         tabs={[
           ["intermediaries", "Intermediaries"],
+          ["expiries", "Expiries"],
           ["rules", "Commission rules"],
           ["assignments", "Assignments"],
           ["commissions", "Commission ledger"],
@@ -108,7 +114,19 @@ export default function Distribution({ session, notify, profile }) {
       {tab === "batches" && <PaymentBatches session={session} notify={notify} profile={profile} onChange={statements.reload} />}
       {tab === "agreements" && <Agreements session={session} notify={notify} profile={profile} intermediaries={list} />}
       {tab === "intermediaries" && (
-        <Intermediaries session={session} notify={notify} profile={profile} resource={intermediaries} />
+        <Intermediaries session={session} notify={notify} profile={profile} resource={intermediaries} opened={opened} />
+      )}
+      {tab === "expiries" && (
+        <Expiries
+          session={session}
+          notify={notify}
+          profile={profile}
+          onChange={intermediaries.reload}
+          onOpen={(ref) => {
+            setOpened(list.find((i) => i.ref === ref) || null);
+            setTab("intermediaries");
+          }}
+        />
       )}
       {tab === "rules" && (
         <>
@@ -146,6 +164,7 @@ const blankAppointment = () => ({
   name: "",
   type: "AGENT",
   licenceNumber: "",
+  licenceExpiry: "",
   appointmentExpiry: inYears(1),
   parentRef: "",
   email: "",
@@ -155,19 +174,34 @@ const blankAppointment = () => ({
 const STATUS_CHANGE = {
   SUSPENDED: "Suspend",
   LAPSED: "Lapse",
-  ACTIVE: "Reinstate",
 };
 
-function Intermediaries({ session, notify, profile, resource }) {
+const changeOf = (row) => ({
+  status: row.status,
+  reason: "",
+  appointmentExpiry: row.appointmentExpiry,
+  licenceExpiry: row.licenceExpiry || "",
+});
+
+function Intermediaries({ session, notify, profile, resource, opened }) {
   const manage = can(profile, "MANAGE_DISTRIBUTION");
   const [form, setForm] = useState(null);
-  const [selected, setSelected] = useState(null);
-  const [change, setChange] = useState(null);
+  const [selected, setSelected] = useState(opened);
+  const [change, setChange] = useState(opened && changeOf(opened));
   const [view, setView] = useState("appointment");
   const appoint = useAction(notify);
   const update = useAction(notify);
   const confirm = useConfirm();
   const brokers = (resource.data || []).filter((i) => i.type === "BROKER");
+
+  // A reinstatement or a suspension made elsewhere reaches the open drawer when the list is read again.
+  useEffect(() => {
+    const fresh = selected && (resource.data || []).find((i) => i.ref === selected.ref);
+    if (fresh && fresh.updatedAt !== selected.updatedAt) {
+      setSelected(fresh);
+      setChange(changeOf(fresh));
+    }
+  }, [resource.data]);
 
   const save = async () => {
     const body = { ...form };
@@ -189,12 +223,13 @@ function Intermediaries({ session, notify, profile, resource }) {
     }
     setSelected(row);
     setView("appointment");
-    setChange({ status: row.status, reason: "", appointmentExpiry: row.appointmentExpiry });
+    setChange(changeOf(row));
     update.setError("");
   };
 
   const saveChange = async () => {
     const body = { appointmentExpiry: change.appointmentExpiry };
+    if (change.licenceExpiry) body.licenceExpiry = change.licenceExpiry;
     if (change.status !== selected.status || change.reason) {
       body.status = change.status;
       if (change.reason) body.reason = change.reason;
@@ -204,20 +239,14 @@ function Intermediaries({ session, notify, profile, resource }) {
       const ok = await confirm({
         title: verb + " " + selected.name + "?",
         message:
-          change.status === "ACTIVE" ? (
-            <>
-              <strong>{selected.name}</strong> ({selected.ref}) can take new policies again until{" "}
-              {change.appointmentExpiry}.
-            </>
-          ) : (
-            <>
-              <strong>{selected.name}</strong> ({selected.ref}) takes no new policies while{" "}
-              {change.status === "SUSPENDED" ? "suspended" : "lapsed"}.
-              {change.reason && <> Reason: {change.reason}.</>}
-            </>
-          ),
+          <>
+            <strong>{selected.name}</strong> ({selected.ref}) takes no new policies while{" "}
+            {change.status === "SUSPENDED" ? "suspended" : "lapsed"}. Reinstating it takes renewed evidence, verified and
+            approved by others.
+            {change.reason && <> Reason: {change.reason}.</>}
+          </>,
         confirmLabel: verb + " appointment",
-        tone: change.status === "ACTIVE" ? undefined : "danger",
+        tone: "danger",
       });
       if (!ok) return;
     }
@@ -231,7 +260,7 @@ function Intermediaries({ session, notify, profile, resource }) {
     );
     if (done) {
       setSelected(done.data);
-      setChange({ status: done.data.status, reason: "", appointmentExpiry: done.data.appointmentExpiry });
+      setChange(changeOf(done.data));
       resource.reload();
     }
   };
@@ -258,6 +287,15 @@ function Intermediaries({ session, notify, profile, resource }) {
               <input
                 value={form.licenceNumber}
                 onChange={(e) => setForm({ ...form, licenceNumber: e.target.value })}
+                required
+              />
+            </Field>
+            <Field label="Licence expiry">
+              <input
+                type="date"
+                min={today()}
+                value={form.licenceExpiry}
+                onChange={(e) => setForm({ ...form, licenceExpiry: e.target.value })}
                 required
               />
             </Field>
@@ -291,7 +329,7 @@ function Intermediaries({ session, notify, profile, resource }) {
       )}
       <Panel
         title="Intermediaries"
-        subtitle="Select a row for its onboarding documents, or to suspend, lapse, reinstate or renew the appointment. A suspended, lapsed or expired appointment takes no new policies."
+        subtitle="Select a row for its onboarding documents, or to suspend, lapse, renew or reinstate the appointment. A suspended, lapsed or expired appointment takes no new policies."
         action={
           manage && (
             <Button icon={Plus} onClick={() => setForm(blankAppointment())}>
@@ -317,8 +355,8 @@ function Intermediaries({ session, notify, profile, resource }) {
             {
               key: "status",
               label: "Status",
-              sortValue: (r) => (r.status === "ACTIVE" && !r.canTakeBusiness ? "EXPIRED" : r.status),
-              render: (r) => <Badge>{r.status === "ACTIVE" && !r.canTakeBusiness ? "EXPIRED" : r.status}</Badge>,
+              sortValue: appointmentStatus,
+              render: (r) => <Badge>{appointmentStatus(r)}</Badge>,
             },
             { key: "appointmentExpiry", label: "Expires" },
             { key: "parentName", label: "Reports to", render: (r) => r.parentName || "—" },
@@ -336,7 +374,13 @@ function Intermediaries({ session, notify, profile, resource }) {
       {selected && (
         <Drawer
           title={selected.name + " · " + selected.ref}
-          description={selected.statusReason ? "Reason: " + selected.statusReason : undefined}
+          description={
+            selected.statusReason
+              ? "Reason: " + selected.statusReason
+              : selected.expired
+                ? "No new business: " + selected.expired
+                : undefined
+          }
           onClose={() => setSelected(null)}
         >
           <Tabs
@@ -345,8 +389,19 @@ function Intermediaries({ session, notify, profile, resource }) {
             tabs={[
               ["appointment", "Appointment"],
               ["documents", "Documents"],
+              ["reinstatement", "Reinstatement"],
             ]}
           />
+          {view === "reinstatement" && (
+            <Reinstatement
+              key={selected.ref}
+              session={session}
+              notify={notify}
+              profile={profile}
+              row={selected}
+              onChange={resource.reload}
+            />
+          )}
           {view === "documents" && (
             <OnboardingDocuments
               key={selected.ref}
@@ -357,8 +412,9 @@ function Intermediaries({ session, notify, profile, resource }) {
             />
           )}
           {view === "appointment" && <div className="ws-kv">
-            <div><small>Status</small><strong><Badge>{selected.status}</Badge></strong></div>
+            <div><small>Status</small><strong><Badge>{appointmentStatus(selected)}</Badge></strong></div>
             <div><small>Licence</small><strong>{selected.licenceNumber}</strong></div>
+            <div><small>Licence expiry</small><strong>{selected.licenceExpiry || "Not recorded"}</strong></div>
             <div><small>Email</small><strong>{selected.email || "—"}</strong></div>
             <div><small>Mobile</small><strong>{selected.mobile || "—"}</strong></div>
             <div><small>Appointed by</small><strong>{selected.createdBy}</strong></div>
@@ -368,15 +424,24 @@ function Intermediaries({ session, notify, profile, resource }) {
             <FormGrid submitLabel="Save appointment" busy={update.busy} error={update.error} onSubmit={saveChange}>
               <Field label="Status">
                 <select value={change.status} onChange={(e) => setChange({ ...change, status: e.target.value })}>
-                  <option value="ACTIVE">Active</option>
+                  {selected.status === "ACTIVE" && <option value="ACTIVE">Active</option>}
                   <option value="SUSPENDED">Suspended</option>
                   <option value="LAPSED">Lapsed</option>
                 </select>
+              </Field>
+              <Field label="Licence expiry">
+                <input
+                  type="date"
+                  value={change.licenceExpiry}
+                  disabled={selected.status !== "ACTIVE" || Boolean(selected.expired)}
+                  onChange={(e) => setChange({ ...change, licenceExpiry: e.target.value })}
+                />
               </Field>
               <Field label="Appointment expiry">
                 <input
                   type="date"
                   value={change.appointmentExpiry || ""}
+                  disabled={selected.status !== "ACTIVE" || Boolean(selected.expired)}
                   onChange={(e) => setChange({ ...change, appointmentExpiry: e.target.value })}
                   required
                 />
@@ -1683,7 +1748,7 @@ function Agreements({ session, notify, profile, intermediaries }) {
       subtitle="What each intermediary may sell, the commission clawback period and where commission is paid. Each change is a new version, active once someone else approves it."
       action={
         manage && (
-          <Button icon={FileText} onClick={() => setForm({ intermediaryRef: "", products: [], channels: "", clawbackMonths: "12", bankName: "", bankAccount: "", bankBranch: "", effectiveFrom: "", note: "" })}>
+          <Button icon={FileText} onClick={() => setForm({ intermediaryRef: "", products: [], channels: "", clawbackMonths: "12", bankName: "", bankAccount: "", bankBranch: "", effectiveFrom: "", expiresOn: "", note: "" })}>
             Draft agreement
           </Button>
         )
@@ -1702,6 +1767,7 @@ function Agreements({ session, notify, profile, intermediaries }) {
           { key: "clawbackMonths", label: "Clawback", render: (r) => r.clawbackMonths + " months" },
           { key: "bankName", label: "Paid to", render: (r) => (r.bankName ? r.bankName + " " + (r.accountMasked || "") : "—") },
           { key: "effectiveFrom", label: "From" },
+          { key: "expiresOn", label: "Ends", render: (r) => r.expiresOn || "No end date" },
           { key: "status", label: "Status", render: (r) => <Badge>{r.status}</Badge> },
           { key: "createdBy", label: "Drafted / approved", render: (r) => r.createdBy + (r.approvedBy ? " / " + r.approvedBy : "") },
           {
@@ -1747,6 +1813,9 @@ function Agreements({ session, notify, profile, intermediaries }) {
             </Field>
             <Field label="Effective from" hint="Defaults to today">
               <input type="date" value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} />
+            </Field>
+            <Field label="Ends on" hint="Leave empty for no end date">
+              <input type="date" min={today()} value={form.expiresOn} onChange={(e) => setForm({ ...form, expiresOn: e.target.value })} />
             </Field>
             <div className="form-label full" role="group" aria-label="Products">
               <span>Products it may sell</span>
