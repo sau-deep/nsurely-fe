@@ -23,6 +23,7 @@ test("SCRUM-63: the period goes to the server; blank dates are left out and a re
 test("SCRUM-63: each comparison agrees only when its difference is zero", () => {
   const rows = comparisons({ accrualDifference: 0, paymentDifference: "-0.01", bankDifference: 5 });
   assert.deepEqual(rows.map((r) => r.ok), [true, false, false]);
+  assert.equal(comparisons({ accrualDifference: 0.004 })[0].ok, false);
 });
 
 test("SCRUM-63: control checks name the open records", () => {
