@@ -2,6 +2,7 @@ import { selectedControl, visibleControls } from "./controlTabs";
 import React, { useMemo, useState } from "react";
 import { request } from "./api";
 import { Badge, Button, DataTable, ErrorNote, Field, FormGrid, Heading, Panel, Tabs, can, useAction, useResource } from "./ui/workspace";
+import CommissionReconciliation from "./distribution/CommissionReconciliation";
 import { SIGN_OFF_FUNCTIONS, functionLabel, policyProposal, policyScopeLabel, signableFunctions, signOffPayload, signOffRows, signOffSummary } from "./configuration/signoffs";
 
 // The controls and extensions that close the 28 Nov 2026 audit gaps: one workspace page with a tab per area. Each
@@ -136,7 +137,8 @@ function ResourceTab({ session, notify, title, subtitle, path, keys, form, actio
       {extra && extra({ call, action })}
       <Panel title={title} subtitle={subtitle}>
         <ErrorNote error={list.error || (!form && action.error)} />
-        <DataTable columns={columns} rows={rows} loading={list.loading} empty="Nothing here yet" />
+        {/* A failed request is not an empty list: the error stands alone until there is something to show. */}
+        {(!list.error || rows.length > 0) && <DataTable columns={columns} rows={rows} loading={list.loading} empty="Nothing here yet" />}
       </Panel>
       {result && (
         <Panel title="Last result">
@@ -373,14 +375,7 @@ export default function ControlsExtensions({ session, notify, profile }) {
             ))}
           />
         ) : (
-          <ResourceTab
-            {...p}
-            key="rc"
-            title="Commission reconciliation"
-            subtitle="Accrued and paid commission against the subledger, and paid batches against the bank's confirmations (NS-SH06-006)."
-            path="/distribution/reconciliation"
-            form={can(profile, "PAY_COMMISSION") && { title: "Record a bank confirmation (mock bank file)", spec: [["batchRef", "Batch"], ["bankReference", "Bank reference"], ["amount", "Amount", "number"], ["valueDate", "Value date", "date"]], path: () => "/distribution/bank-confirmations" }}
-          />
+          <CommissionReconciliation {...p} key="rc" />
         )}
       </>
     );
