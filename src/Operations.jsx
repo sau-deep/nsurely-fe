@@ -960,7 +960,7 @@ function Quarantine({ session, notify, profile, onChange }) {
           loading={list.loading}
           rowKey={(u) => u.id}
           empty={status === "PENDING" ? "Nothing waiting for release" : "No uploads"}
-          emptyDetail="Claim, identity (KYC) and service case evidence uploaded by staff or in the customer portal appears here first."
+          emptyDetail="Claim, identity (KYC), service case and agent or broker onboarding files appear here first."
           searchPlaceholder="Search file, record, customer…"
           columns={[
             {
@@ -981,7 +981,7 @@ function Quarantine({ session, notify, profile, onChange }) {
                   {u.ownerRef + (u.customerName ? " · " + u.customerName : "")}
                   <small className="ws-hint">
                     {" "}
-                    · {u.ownerKind === "IDENTITY" ? "Identity evidence (KYC)" : u.ownerKind === "SERVICE_CASE" ? "Service case" : "Claim"}
+                    · {u.ownerKind === "IDENTITY" ? "Identity evidence (KYC)" : u.ownerKind === "SERVICE_CASE" ? "Service case" : u.ownerKind === "INTERMEDIARY" ? "Agent or broker onboarding" : "Claim"}
                   </small>
                 </>
               ),
@@ -989,7 +989,7 @@ function Quarantine({ session, notify, profile, onChange }) {
             {
               key: "uploadedBy",
               label: "From",
-              render: (u) => u.uploadedBy + (u.channel === "PORTAL" ? " (customer portal)" : " (staff)"),
+              render: (u) => u.uploadedBy + (u.channel !== "PORTAL" ? " (staff)" : u.ownerKind === "INTERMEDIARY" ? " (partner portal)" : " (customer portal)"),
             },
             { key: "uploadedAt", label: "Received", render: (u) => when(u.uploadedAt) },
             {

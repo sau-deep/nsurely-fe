@@ -53,6 +53,8 @@ export function Dialog({
       aria-labelledby={title ? titleId : undefined}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
+        // Closing a file picker without choosing also sends "cancel", from the file input: the dialog stays open.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         // An open Select owns Escape until it closes.
         if (document.querySelector("[data-nsurely-select-popup]")) return;

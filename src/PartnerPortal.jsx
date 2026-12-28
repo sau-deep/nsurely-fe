@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Download, FileUp, Plus, Send } from "lucide-react";
 import { fetchFile, request, uploadFile } from "./api";
 import { Badge, Button, DataTable, Drawer, ErrorNote, Field, FormGrid, Heading, Panel, Stat, pula, useAction, useResource, when } from "./ui/workspace";
+import OnboardingDocuments from "./distribution/OnboardingDocuments";
 
 // The agent, employer and lender portals: each login sees only the one partner it is tied to.
 
@@ -227,6 +228,9 @@ export default function PartnerPortal({ session, notify }) {
                 },
               ]}
             />
+          </Panel>
+          <Panel title="My onboarding documents" subtitle="Your licence, identity, bank and agreement documents. Only you and the insurer can see them.">
+            <OnboardingDocuments session={session} notify={notify} path="/ops/portal/documents" portal />
           </Panel>
           <Panel title="My portfolio">
             <DataTable

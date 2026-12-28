@@ -1,0 +1,21 @@
+/* SCRUM-79: onboarding documents, in the intermediary drawer and the partner portal. */
+.onb-docs { display: grid; gap: 14px; min-width: 0; }
+.onb-docs h3 { margin: 0; font-size: 15px; }
+.onb-toolbar, .onb-doc > header, .onb-version-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.onb-doc { display: grid; gap: 10px; justify-items: start; padding: 14px; border: 1px solid var(--line, #d9dfe5); border-radius: 10px; min-width: 0; }
+.onb-doc > * { max-width: 100%; }
+.onb-doc > header, .onb-doc > .onb-version, .onb-doc > details { width: 100%; }
+.onb-doc summary { cursor: pointer; font-size: 13px; }
+.onb-version { padding: 10px 0; }
+.onb-doc details .onb-version { border-top: 1px solid var(--line, #d9dfe5); margin-top: 8px; }
+.onb-version dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 14px; margin: 10px 0; }
+.onb-version dl .full { grid-column: 1 / -1; }
+.onb-version dt { font-size: 12px; opacity: 0.75; }
+.onb-version dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.onb-version code { font-size: 11px; }
+.onb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.onb-link { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; font-size: 12px; }
+.onb-preview iframe { display: block; width: 100%; height: 70vh; border: 0; background: #fff; }
+.onb-preview img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; }
+/* The drawer drops the top margin of a form's first two fields; here the first one fills its row, so the second does not. */
+.nk-drawer .onb-docs .ws-form > .field-grid > .form-label.full:first-child + .form-label { margin-top: 19px; }

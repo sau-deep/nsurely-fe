@@ -36,6 +36,7 @@ import {
   ruleState,
   statementActions,
 } from "./distribution/commissionControls";
+import OnboardingDocuments from "./distribution/OnboardingDocuments";
 
 // SH06 distribution and commissions: appointments, commission rules, policy assignments, the commission ledger
 // (accrued from premium events, clawed back on cancellation) and commission statements.
@@ -162,6 +163,7 @@ function Intermediaries({ session, notify, profile, resource }) {
   const [form, setForm] = useState(null);
   const [selected, setSelected] = useState(null);
   const [change, setChange] = useState(null);
+  const [view, setView] = useState("appointment");
   const appoint = useAction(notify);
   const update = useAction(notify);
   const confirm = useConfirm();
@@ -186,6 +188,7 @@ function Intermediaries({ session, notify, profile, resource }) {
       return;
     }
     setSelected(row);
+    setView("appointment");
     setChange({ status: row.status, reason: "", appointmentExpiry: row.appointmentExpiry });
     update.setError("");
   };
@@ -288,7 +291,7 @@ function Intermediaries({ session, notify, profile, resource }) {
       )}
       <Panel
         title="Intermediaries"
-        subtitle="Select a row to suspend, lapse, reinstate or renew an appointment. A suspended, lapsed or expired appointment takes no new policies."
+        subtitle="Select a row for its onboarding documents, or to suspend, lapse, reinstate or renew the appointment. A suspended, lapsed or expired appointment takes no new policies."
         action={
           manage && (
             <Button icon={Plus} onClick={() => setForm(blankAppointment())}>
@@ -336,15 +339,32 @@ function Intermediaries({ session, notify, profile, resource }) {
           description={selected.statusReason ? "Reason: " + selected.statusReason : undefined}
           onClose={() => setSelected(null)}
         >
-          <div className="ws-kv">
+          <Tabs
+            value={view}
+            onChange={setView}
+            tabs={[
+              ["appointment", "Appointment"],
+              ["documents", "Documents"],
+            ]}
+          />
+          {view === "documents" && (
+            <OnboardingDocuments
+              key={selected.ref}
+              session={session}
+              notify={notify}
+              profile={profile}
+              path={"/distribution/intermediaries/" + encodeURIComponent(selected.ref) + "/documents"}
+            />
+          )}
+          {view === "appointment" && <div className="ws-kv">
             <div><small>Status</small><strong><Badge>{selected.status}</Badge></strong></div>
             <div><small>Licence</small><strong>{selected.licenceNumber}</strong></div>
             <div><small>Email</small><strong>{selected.email || "—"}</strong></div>
             <div><small>Mobile</small><strong>{selected.mobile || "—"}</strong></div>
             <div><small>Appointed by</small><strong>{selected.createdBy}</strong></div>
             <div><small>Last changed</small><strong>{when(selected.updatedAt)} · {selected.updatedBy}</strong></div>
-          </div>
-          {manage && change && (
+          </div>}
+          {view === "appointment" && manage && change && (
             <FormGrid submitLabel="Save appointment" busy={update.busy} error={update.error} onSubmit={saveChange}>
               <Field label="Status">
                 <select value={change.status} onChange={(e) => setChange({ ...change, status: e.target.value })}>
