@@ -136,8 +136,12 @@ html:has(dialog.nk-dialog[open]) {
   display: flex;
   flex-direction: column;
 }
+/* Panels clip their overflow, so as flex items they would be squashed to fit; keep full height and let the body scroll. */
+.nk-drawer .nk-dialog-body > * {
+  flex-shrink: 0;
+}
 .nk-drawer .nk-dialog-body > .ws-form {
-  flex: 1;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
 }
@@ -158,6 +162,7 @@ html:has(dialog.nk-dialog[open]) {
 .nk-drawer .ws-form-actions {
   position: sticky;
   bottom: -24px;
+  z-index: 2; /* above the tables' sticky headers, which scroll behind it */
   margin: 22px -24px -24px;
   padding: 14px 24px;
   background: var(--nk-surface-2);
