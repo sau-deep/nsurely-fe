@@ -163,6 +163,10 @@ html:has(dialog.nk-dialog[open]) {
   background: var(--nk-surface-2);
   border-top: 1px solid var(--nk-line);
 }
+/* The action bar reaches 24px below its form; a result shown after the form starts clear of it. */
+.nk-drawer .ws-form + .ws-kv {
+  margin-top: 46px;
+}
 @media (max-width: 600px) {
   .nk-drawer .ws-form .field-grid {
     grid-template-columns: 1fr;
