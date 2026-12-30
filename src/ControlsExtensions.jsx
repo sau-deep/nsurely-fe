@@ -1,9 +1,10 @@
 import { selectedControl, visibleControls } from "./controlTabs";
-import React, { useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import { request } from "./api";
 import { Badge, Button, DataTable, ErrorNote, Field, FormGrid, Heading, Panel, Tabs, can, useAction, useResource } from "./ui/workspace";
 import CommissionReconciliation from "./distribution/CommissionReconciliation";
 import { SIGN_OFF_FUNCTIONS, functionLabel, policyProposal, policyScopeLabel, signableFunctions, signOffPayload, signOffRows, signOffSummary } from "./configuration/signoffs";
+import { overrideBody, overridePath, overrideProblems } from "./underwriting/overrideRequest";
 
 // The controls and extensions that close the 28 Nov 2026 audit gaps: one workspace page with a tab per area. Each
 // tab lists its records from the API, offers the form that creates them, and the row actions (approve, reject,
@@ -31,16 +32,43 @@ function autoColumns(rows, keys, max = 8) {
   return k.map((key) => ({ key, label: label(key), render: (r) => cell(r[key]) }));
 }
 
-/** A form from field specs: [name, label, type?, options?]. */
-function SpecForm({ spec, submitLabel, onSubmit, busy, error }) {
+/**
+ * A form from field specs: [name, label, type?, options?]. With validate(values) → { name: problem }, nothing is
+ * submitted while there is a problem; each one shows under its field and clears as the field is put right.
+ */
+function SpecForm({ spec, submitLabel, onSubmit, busy, error, validate }) {
+  const id = useId();
   const [values, setValues] = useState({});
+  const [tried, setTried] = useState(false);
   const set = (k, v) => setValues((s) => ({ ...s, [k]: v }));
+  const problems = (tried && validate?.(values)) || {};
+  const fieldId = (name) => `${id}-${name}`;
+  const check = (name) =>
+    validate && {
+      id: fieldId(name),
+      "aria-required": true,
+      "aria-invalid": Boolean(problems[name]),
+      "aria-describedby": problems[name] ? fieldId(name) + "-problem" : undefined,
+    };
+  const submit = () => {
+    const found = validate?.(values) || {};
+    const first = spec.find(([name]) => found[name]);
+    if (first) {
+      setTried(true);
+      document.getElementById(fieldId(first[0]))?.focus();
+      return;
+    }
+    onSubmit(values, () => {
+      setValues({});
+      setTried(false);
+    });
+  };
   return (
-    <FormGrid submitLabel={submitLabel} busy={busy} error={error} onSubmit={() => onSubmit(values, () => setValues({}))}>
+    <FormGrid submitLabel={submitLabel} busy={busy} error={error} onSubmit={submit}>
       {spec.map(([name, label, type, options]) => (
-        <Field key={name} label={label} full={type === "textarea"}>
+        <Field key={name} label={label} full={type === "textarea"} required={Boolean(validate)}>
           {type === "select" ? (
-            <select value={values[name] ?? ""} onChange={(e) => set(name, e.target.value)} aria-label={label}>
+            <select {...check(name)} value={values[name] ?? ""} onChange={(e) => set(name, e.target.value)} aria-label={label}>
               <option value="">Choose…</option>
               {/* The code is what is sent; a person reads it as words (ACCEPT_WITH_TERMS → Accept with terms). */}
               {options.map((o) => (
@@ -50,7 +78,7 @@ function SpecForm({ spec, submitLabel, onSubmit, busy, error }) {
               ))}
             </select>
           ) : type === "textarea" ? (
-            <textarea rows={3} value={values[name] ?? ""} onChange={(e) => set(name, e.target.value)} aria-label={label} />
+            <textarea {...check(name)} rows={3} value={values[name] ?? ""} onChange={(e) => set(name, e.target.value)} aria-label={label} />
           ) : type === "checkbox" ? (
             <input type="checkbox" checked={Boolean(values[name])} onChange={(e) => set(name, e.target.checked)} aria-label={label} />
           ) : type === "file" ? (
@@ -70,7 +98,12 @@ function SpecForm({ spec, submitLabel, onSubmit, busy, error }) {
               }}
             />
           ) : (
-            <input type={type || "text"} value={values[name] ?? ""} onChange={(e) => set(name, e.target.value)} aria-label={label} />
+            <input {...check(name)} type={type || "text"} value={values[name] ?? ""} onChange={(e) => set(name, e.target.value)} aria-label={label} />
+          )}
+          {problems[name] && (
+            <small id={fieldId(name) + "-problem"} className="form-error">
+              {problems[name]}
+            </small>
           )}
         </Field>
       ))}
@@ -80,7 +113,7 @@ function SpecForm({ spec, submitLabel, onSubmit, busy, error }) {
 
 /**
  * A list with an optional create form and row actions.
- *   path: GET list; form: { title, spec, method, path(values), body(values) }; actions: [{ label, run(row, ctx) }]
+ *   path: GET list; form: { title, spec, method, path(values), body(values), validate(values) }; actions: [{ label, run(row, ctx) }]
  */
 function ResourceTab({ session, notify, title, subtitle, path, keys, form, actions = [], extra, onChanged }) {
   const list = useResource(session, path, []);
@@ -127,6 +160,7 @@ function ResourceTab({ session, notify, title, subtitle, path, keys, form, actio
             submitLabel={form.submitLabel || "Save"}
             busy={action.busy}
             error={action.error}
+            validate={form.validate}
             onSubmit={async (values, reset) => {
               const r = await call(form.method || "POST", form.path(values), form.body ? form.body(values, rows) : values, form.success || "Saved");
               if (r) reset();
@@ -210,7 +244,7 @@ export default function ControlsExtensions({ session, notify, profile }) {
             subtitle="A decision outside the decider's authority, with its reason, approved by someone else (NS-IL02-004)."
             path="/underwriting/overrides"
             keys={["ref", "caseRef", "decision", "breach", "reason", "status", "requestedBy", "decidedBy", "usedAt"]}
-            form={can(profile, "UNDERWRITE_APPLICATION") && { title: "Ask for an override", spec: [["caseRef", "Case"], ["decision", "Decision", "select", ["ACCEPT_STANDARD", "ACCEPT_WITH_TERMS", "POSTPONE", "DECLINE"]], ["breach", "Authority exceeded"], ["reason", "Reason", "textarea"]], path: (v) => `/underwriting/cases/${v.caseRef}/overrides`, submitLabel: "Request override", success: "Override requested" }}
+            form={can(profile, "UNDERWRITE_APPLICATION") && { title: "Ask for an override", spec: [["caseRef", "Case"], ["decision", "Decision", "select", ["ACCEPT_STANDARD", "ACCEPT_WITH_TERMS", "POSTPONE", "DECLINE"]], ["breach", "Authority exceeded"], ["reason", "Reason", "textarea"]], validate: overrideProblems, path: overridePath, body: overrideBody, submitLabel: "Request override", success: "Override requested" }}
             actions={can(profile, "MANAGE_UNDERWRITING") && decide((r) => `/underwriting/overrides/${r.ref}/decision`)}
           />
         ) : (
