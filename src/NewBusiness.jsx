@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { FileSignature, Plus, Save, X } from "lucide-react";
 import { request } from "./api";
+import { ageWords } from "./newBusiness/quoteBasis";
 import { Badge, Button, DataTable, ErrorNote, Panel, can, pula, useAction, useResource, when } from "./ui/workspace";
 
 // IL01 new business workspace: the cross-application missing-evidence queue and a side-by-side quote comparison.
@@ -59,12 +60,6 @@ const MAX_COMPARE = 4;
  * Quote comparison (IL01 workspace): price up to four plans side by side for one customer on the server, save the
  * chosen one as a stored quote, and start a draft application from it.
  */
-const AGE_WORDS = {
-  AGE_LAST_BIRTHDAY: "age last birthday",
-  AGE_NEAREST_BIRTHDAY: "age nearest birthday",
-  AGE_NEXT_BIRTHDAY: "age next birthday",
-};
-const ageWords = (basis) => AGE_WORDS[basis] || "age";
 
 /**
  * D02: the customer's rating details (gender, tobacco use, occupation) that factor-rated plans are priced on. A plan

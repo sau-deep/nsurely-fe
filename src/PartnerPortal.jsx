@@ -3,6 +3,7 @@ import { Download, FileUp, Plus, Send } from "lucide-react";
 import { fetchFile, request, uploadFile } from "./api";
 import { Badge, Button, DataTable, Drawer, ErrorNote, Field, FormGrid, Heading, Panel, Stat, pula, useAction, useResource, when } from "./ui/workspace";
 import OnboardingDocuments from "./distribution/OnboardingDocuments";
+import { quoteRows } from "./newBusiness/quoteBasis";
 
 // The agent, employer and lender portals: each login sees only the one partner it is tied to.
 
@@ -475,16 +476,13 @@ export default function PartnerPortal({ session, notify }) {
             </Field>
           </FormGrid>
           {quote.result && (
-            <div className="ws-kv">
-              {Object.entries(quote.result)
-                .filter(([, v]) => v !== null && typeof v !== "object")
-                .slice(0, 8)
-                .map(([k, v]) => (
-                  <div key={k}>
-                    <small>{label(k.replace(/([A-Z])/g, "_$1"))}</small>
-                    <strong>{String(v)}</strong>
-                  </div>
-                ))}
+            <div className="ws-kv" role="status">
+              {quoteRows(quote.result).map(([name, text]) => (
+                <div key={name}>
+                  <small>{name}</small>
+                  <strong>{text}</strong>
+                </div>
+              ))}
             </div>
           )}
         </Drawer>
